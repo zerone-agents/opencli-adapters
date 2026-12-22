@@ -1,0 +1,8 @@
+{
+  "plugins": {
+    "watcha": {
+      "path": "clis/watcha",
+      "description": "观猹产品、猹评、热门帖子与签到状态的只读查询"
+    }
+  }
+}

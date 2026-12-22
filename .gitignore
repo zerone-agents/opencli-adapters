@@ -1,0 +1,4 @@
+node_modules/
+.opencli/
+.env*
+.DS_Store
