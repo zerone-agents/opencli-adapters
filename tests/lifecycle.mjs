@@ -16,7 +16,9 @@ function cli(...args) {
 function check(expected) {
   const commands = cli('list', 'watcha').commands.filter(c => c.command.startsWith('watcha '))
   assert.equal(commands.length, expected)
-  assert.ok(commands.every(c => c.access === 'read'))
+  assert.equal(commands.filter(c => c.access === 'read').length, expected ? 6 : 0)
+  assert.deepEqual(commands.filter(c => c.access === 'write').map(c => c.command),
+    expected ? ['watcha checkin'] : [])
   assert.ok(cli('list', 'bilibili hot').commands.some(c => c.command === 'bilibili hot'))
   assert.equal(cli('sample', 'ping')[0].value, 'pong')
   console.log('Watcha commands:', expected, '· sample and built-in command checks passed')
@@ -33,10 +35,10 @@ try {
   cli('plugin', 'install', sample)
   check(0)
   cli('plugin', 'install', 'github:zerone-agents/opencli-adapters/watcha')
-  check(6)
+  check(7)
   assert.equal(cli('adapter', 'check', 'watcha').ok, true)
   cli('plugin', 'update', 'watcha')
-  check(6)
+  check(7)
   if (process.env.WATCHA_LIVE === '1') {
     execFileSync(process.execPath, ['tests/smoke.mjs'], { env, stdio: 'inherit' })
   }

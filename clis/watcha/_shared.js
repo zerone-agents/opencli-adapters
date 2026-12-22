@@ -29,8 +29,12 @@ export function productPath(value) {
 }
 
 export async function read(page, path, project, count = 1) {
+  await page.goto(home + path)
+  return readCurrent(page, path, project, count)
+}
+
+export async function readCurrent(page, path, project, count = 1) {
   const url = home + path
-  await page.goto(url)
   const expected = new URL(url)
   const end = Date.now() + 5000
   do {
