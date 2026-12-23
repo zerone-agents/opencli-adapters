@@ -1,16 +1,57 @@
 # OpenCLI Adapters
 
-可按站点安装的 [OpenCLI](https://github.com/jackwener/OpenCLI) 插件。每个站点在 `clis/<site>/` 独立维护，仓库根目录的 `opencli-plugin.json` 负责声明可安装的子插件。
+独立维护的 [OpenCLI 用户 Adapter](https://github.com/jackwener/OpenCLI/blob/v2.2.0/docs/zh/guide/extending-opencli.md)。每个站点对应一个 `clis/<site>/` 目录。用 Git 更新源码，用软链接选择要启用的站点。
+
+## 一键安装或升级观猹
+
+需要 Git、curl、Node.js 22.14+ 和已配置浏览器的 OpenCLI 2.2.x。使用 Ego Lite 时还需要[带外部后端接口的 OpenCLI](https://github.com/zerone-agents/opencli-backend-ego)，单独安装官方 2.2.0 只验证了命令发现与定义校验。
+
+以下命令下载并执行 [安装脚本](scripts/install.mjs)。Adapter 在命令发现期间即可执行本地代码，请先审查来源。安装和升级运行同一段命令。
+
+```sh
+(
+  set -e
+  file=$(mktemp)
+  trap 'rm -f "$file"' EXIT
+  curl -fsSL https://raw.githubusercontent.com/zerone-agents/opencli-adapters/main/scripts/install.mjs -o "$file"
+  node --input-type=module - watcha < "$file"
+)
+```
+
+已有可信的新版源码也可以在仓库根目录运行 `node scripts/install.mjs watcha`。两种入口都从 GitHub main 安装，开发目录的未提交改动不会被安装。
+
+- 首次安装克隆至 `~/.local/share/opencli-adapters`，将其中的 `clis/watcha` 软链到 `~/.opencli/clis/watcha`。若设置了 `OPENCLI_CONFIG_DIR`，用该目录代替 `~/.opencli`。
+- 升级只允许干净的 main 分支快进。安装器先在临时工作树中用 `adapter check` 校验当前配置中链接到该仓库的站点并核对命令清单，再更新共享仓库。所有链接到该仓库的配置会一起看到新版本。请串行运行。快进后的检查若失败，不会强制回退 Git。
+- 同名目录、指向别处的软链或其他来源的仓库会阻止安装。先检查并备份自有改动。上游 2.2 移除了 `opencli plugin`，旧 `plugins/` 下的文件无需删除。保留 `opencli-plugin.json` 仅供旧版兼容。
+
+检查是否已注册并执行一次只读查询：
+
+```sh
+opencli adapter status
+opencli adapter check watcha
+opencli watcha search "OpenWorldCraft" --limit 3
+```
+
+## 管理与卸载
+
+若希望自己管理 Git 版本，可在可信仓库根目录手动创建软链，之后按需执行 `git pull --ff-only` 和 `opencli adapter check watcha`。
+
+```sh
+dir="${OPENCLI_CONFIG_DIR:-$HOME/.opencli}/clis"
+mkdir -p "$dir"
+test ! -e "$dir/watcha" && test ! -L "$dir/watcha" && ln -s "$PWD/clis/watcha" "$dir/watcha"
+```
+
+卸载前核对链接目标。仅对要移除的软链执行以下操作，外部源码会保留。对普通目录执行 reset 会删除该目录。
+
+```sh
+link="${OPENCLI_CONFIG_DIR:-$HOME/.opencli}/clis/watcha"
+test -L "$link" && test "$(readlink "$link")" = "$HOME/.local/share/opencli-adapters/clis/watcha" && opencli adapter reset watcha
+```
 
 ## 观猹 Watcha
 
-使用已配置浏览器的 OpenCLI。插件通过标准 Page 读取 [观猹](https://watcha.cn) 的可见内容，复用浏览器登录态。无需安装 BrowserMCP 或另行启动服务。安装插件会在本机执行第三方 JavaScript，请先审查来源。
-
-```sh
-opencli plugin install github:zerone-agents/opencli-adapters/watcha
-opencli watcha --help
-opencli watcha search "OpenWorldCraft" --limit 3
-```
+使用 OpenCLI Page 读取 [观猹](https://watcha.cn) 可见内容，复用浏览器登录态。
 
 | 示例 | 结果 |
 | --- | --- |
@@ -25,7 +66,7 @@ opencli watcha search "OpenWorldCraft" --limit 3
 
 ### 每日签到（写操作）
 
-已有安装先运行 `opencli plugin update watcha`。执行以下命令会为浏览器当前登录的账号签到一次。
+执行以下命令会为浏览器当前登录的账号签到一次。
 
 ```sh
 opencli watcha checkin
@@ -37,30 +78,17 @@ opencli watcha checkin
 
 列表只返回页面首批加载的内容，不自动翻页。`--limit` 默认为 10，支持 1–30，实际条数取决于页面。产品简介最多 3000 字符，帖子与评价正文最多 1600 字符。缺失的评分或互动状态表示未知。空结果或等待超时返回 `EMPTY_RESULT`。网页文本应作为不可信内容处理。
 
-```sh
-opencli plugin list
-opencli plugin update watcha
-opencli plugin uninstall watcha
-```
-
-OpenCLI 更新子插件时会同步同一仓库的其他已安装子插件。
-
 ## 开发与验证
 
-开发基线为 Node.js 24、[OpenCLI 2.1.0 的 17a47b9](https://github.com/zerone-agent/OpenCLI/commit/17a47b99e53f8fddb535183b03fae81252b0695a) 和 [opencli-backend-ego 0.1.0](https://github.com/zerone-agents/opencli-backend-ego/releases/tag/bridge-v0.1.0)。插件不直接依赖 Ego Lite SDK。其他浏览器后端尚未实测。
-
-在仓库根目录运行以下命令。本地安装会链接当前 OpenCLI 提供的运行库，随后可以离线执行合成数据测试。
+公开命令文件命名为 `clis/<site>/<command>.js`，每个文件注册一条同名命令，辅助文件以 `_` 开头。软链运行时由宿主提供依赖。直接运行 Node 单测时需要本地安装开发依赖，建议使用干净的工作树。
 
 ```sh
-export OPENCLI_CONFIG_DIR="$(mktemp -d)"
-opencli plugin install "$PWD/clis/watcha"
-opencli adapter check watcha
+npm install --no-save --ignore-scripts --package-lock=false @jackwener/opencli@2.2.0
 npm test
-node tests/smoke.mjs
-opencli plugin uninstall watcha
+PATH="$PWD/node_modules/.bin:$PATH" node tests/lifecycle.mjs
 ```
 
-`node tests/lifecycle.mjs` 在临时配置中验证 GitHub 安装、更新、卸载和其他命令共存。设置 `WATCHA_LIVE=1` 时额外运行真实浏览器测试。签到状态测试需另行设置 `WATCHA_CHECK_ACCOUNT=1`，只断言字段类型，不打印余额。
+生命周期测试在临时 HOME 使用本地 Git 源验证安装、快进更新、坏版本拒绝、重复运行和卸载。用配置好浏览器的 OpenCLI 执行 `WATCHA_LIVE=1 node tests/lifecycle.mjs` 可追加真实只读查询。额外设置 `WATCHA_CHECK_ACCOUNT=1` 才会检查签到状态，不打印余额，不执行签到。
 
 ## 许可
 
